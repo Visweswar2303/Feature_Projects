@@ -1,8 +1,16 @@
-# Feature Projects — GenAI & Agentic AI Portfolio
+# Feature Projects — Learn Generative AI & Agentic AI
 
-A comprehensive collection of **Generative AI** and **Agentic AI** projects, reference code, and documentation — spanning RAG pipelines, multi-agent orchestration, LangChain/LangGraph workflows, fine-tuning, evaluation, and a full enterprise reference application (a Pharma AI Intelligence Platform).
+A hands-on learning resource for anyone who wants to **learn Generative AI and Agentic AI** from the ground up. It's a comprehensive collection of projects, runnable reference code, and documentation — spanning RAG pipelines, multi-agent orchestration, LangChain/LangGraph workflows, fine-tuning, evaluation, and a full enterprise reference application (a Pharma AI Intelligence Platform).
 
-> **Status:** Active. This repository contains working reference code, 100+ project folders across two 50-project ladders, and detailed documentation. Content is primarily for learning, prototyping, and portfolio reference.
+Whether you're starting from "hello LLM" or building production-grade agents, the projects here are structured as a **step-by-step learning ladder** so you can pick up concepts progressively and have working code to study and run at each stage.
+
+**This repo is helpful if you want to:**
+- Learn **Generative AI** — prompting, embeddings, RAG, fine-tuning, evaluation, structured output, and multimodal.
+- Learn **Agentic AI** — tool use, memory, planning, multi-agent orchestration, autonomy, safety/HITL, and production patterns.
+- See **real, runnable code** (not just theory) — 50 progressive projects plus a full reference application.
+- Use it as a **study guide, portfolio reference, or prototyping starting point**.
+
+> **Status:** Active. This repository contains working reference code, 100+ project folders across two 50-project ladders, and detailed documentation — all geared toward learning, prototyping, and portfolio reference.
 
 ---
 
