@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Web-Browsing Agent</title>
+<style>
+ :root { color-scheme: light dark; }
+ body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; }
+ h1 { font-size: 1.4rem; } .desc { color:#64748b; margin-bottom:1rem; }
+ textarea { width:100%; min-height:84px; padding:.6rem; font:inherit; }
+ button { padding:.5rem 1rem; font:inherit; cursor:pointer; }
+ pre { background:#0f172a; color:#e2e8f0; padding:1rem; border-radius:8px; overflow:auto; white-space:pre-wrap; }
+ .step { border-left:3px solid #22c55e; padding:.4rem .8rem; margin:.4rem 0; background:rgba(34,197,94,.06); }
+ .badge { font-size:.75rem; background:#334155; color:#fff; padding:.1rem .5rem; border-radius:999px; }
+ .mock { background:#b45309; }
+</style></head><body>
+ <h1>Web-Browsing Agent <span class="badge" id="mode">…</span></h1>
+ <p class="desc">Real web search + fetch to accomplish a browsing task.</p>
+ <textarea id="inp">What is the capital of France and its population?</textarea>
+ <p><button onclick="go()">Run agent</button></p>
+ <div id="out"></div>
+<script>
+async function go() {
+ const input = document.getElementById('inp').value;
+ const out = document.getElementById('out'); out.innerHTML = '<p>Running…</p>';
+ const r = await fetch('/api/run', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({input})});
+ const j = await r.json();
+ const badge = document.getElementById('mode');
+ badge.textContent = j.llm_mode || 'mock'; if ((j.llm_mode||'')==='mock') badge.classList.add('mock');
+ let html='';
+ if (j.steps) for (const s of j.steps) html += '<div class="step">'+ (typeof s==='string'?s:JSON.stringify(s)) +'</div>';
+ html += '<h3>Result</h3><pre>'+ JSON.stringify(j.answer ?? j, null, 2) +'</pre>';
+ out.innerHTML = html;
+}
+</script></body></html>

@@ -1,0 +1,4 @@
+anthropic>=0.40.0
+python-dotenv>=1.0.0
+# Optional, for a dedicated guardrails library:
+# guardrails-ai>=0.5.0

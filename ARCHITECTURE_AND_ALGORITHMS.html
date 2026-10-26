@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Pharma AI Intelligence Platform — Architecture & Algorithms</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>
+  window.addEventListener('load', function () {
+    if (window.mermaid) {
+      mermaid.initialize({ startOnLoad: true, theme: 'neutral', securityLevel: 'loose' });
+    }
+  });
+</script>
+<style>
+  :root { --ink:#1e293b; --muted:#475569; --line:#e2e8f0; --accent:#0d9488; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+         color: var(--ink); line-height: 1.6; max-width: 900px; margin: 0 auto;
+         padding: 40px 32px; }
+  h1 { font-size: 2rem; border-bottom: 3px solid var(--accent); padding-bottom: .3em; }
+  h2 { font-size: 1.5rem; border-bottom: 2px solid var(--line); padding-bottom: .25em;
+       margin-top: 2em; }
+  h3 { font-size: 1.2rem; margin-top: 1.5em; }
+  h4 { font-size: 1.05rem; color: var(--muted); }
+  code { background: #f1f5f9; padding: .12em .35em; border-radius: 4px;
+         font-family: 'JetBrains Mono', Consolas, monospace; font-size: .9em; }
+  pre { background: #1e293b; color: #e2e8f0; padding: 16px; border-radius: 8px;
+        overflow-x: auto; font-size: .82rem; line-height: 1.45; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  pre.mermaid { background: #ffffff; color: inherit; border: 1px solid var(--line);
+                text-align: center; }
+  table { border-collapse: collapse; width: 100%; margin: 1em 0; font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left;
+           vertical-align: top; }
+  th { background: #f8fafc; }
+  blockquote { border-left: 4px solid var(--accent); background: #f0fdfa;
+               margin: 1em 0; padding: .6em 1em; color: var(--muted); }
+  hr { border: none; border-top: 1px solid var(--line); margin: 2em 0; }
+  a { color: var(--accent); }
+  @media print {
+    body { max-width: none; padding: 0; }
+    pre, table, pre.mermaid { page-break-inside: avoid; }
+    h2 { page-break-before: auto; }
+  }
+</style>
+</head>
+<body>
+<h1>Pharma AI Intelligence Platform — Architecture &amp; Algorithms Guide</h1>
+<p>A deep, formula-level reference for the Pharma AI Intelligence Platform: every algorithm explained with its <strong>definition, origin, structure, formula, and the dimensions/options available</strong>, plus how <strong>this</strong> project uses it — with diagrams and direct answers to the 13 core questions at the end.</p>
+<hr/>
+<h2>Legend: what is built vs. what is designed</h2>
+<p>This repository contains a <strong>working subset</strong> of a larger designed architecture. To keep this document honest (and interview-safe), every component is tagged:</p>
+<ul>
+<li><strong><code>[IMPLEMENTED]</code></strong> — real, running code in this repo. A <code>file:line</code> citation is given.</li>
+<li><strong><code>[DESIGNED]</code></strong> — part of the architecture and documented, but <strong>not yet in code</strong>. Built as the target design; today it is described, not executed.</li>
+</ul>
+<table><thead><tr>
+<th>Capability</th>
+<th>Status</th>
+</tr></thead><tbody>
+<tr><td>FastAPI backend (5 endpoints)</td><td><code>[IMPLEMENTED]</code> <code>services/api/main.py</code></td></tr>
+<tr><td>LangGraph agent (retrieve→validate→answer)</td><td><code>[IMPLEMENTED]</code> <code>services/agents/rag_agent.py</code></td></tr>
+<tr><td>ChromaDB vector store + HNSW</td><td><code>[IMPLEMENTED]</code> <code>services/rag/vector_store.py</code></td></tr>
+<tr><td>Local embeddings (MiniLM, 384-dim) + offline mode</td><td><code>[IMPLEMENTED]</code> <code>services/embeddings/embedder.py</code></td></tr>
+<tr><td>MMR re-ranking</td><td><code>[IMPLEMENTED]</code> <code>vector_store.py:84</code></td></tr>
+<tr><td>Grounding gate + abstention + cite-sources prompt</td><td><code>[IMPLEMENTED]</code> <code>rag_agent.py:39,75</code></td></tr>
+<tr><td>GPT-4 synthesis at temperature 0.1</td><td><code>[IMPLEMENTED]</code> <code>rag_agent.py:72</code></td></tr>
+<tr><td>Seed dataset (21 pharma docs)</td><td><code>[IMPLEMENTED]</code> <code>db/seeds/pharma_seed.py</code></td></tr>
+<tr><td>BM25 / hybrid search / RRF fusion</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>Cross-encoder re-ranking</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>RAGAS evaluation</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>Semantic caching</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>CrewAI multi-agent crews</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>MCP servers / tools</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>Agent Foundry (Azure AI Foundry) runtime</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>RBAC / authorization / audit log</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>PySpark / SSIS ingestion</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>SQL Server / Oracle / Athena</td><td><code>[DESIGNED]</code></td></tr>
+<tr><td>Power BI dashboards</td><td><code>[DESIGNED]</code></td></tr>
+</tbody></table>
+<hr/>
+<h2>1. Executive overview</h2>
+<p>The platform answers natural-language questions from pharma staff (R&amp;D, QA, manufacturing, regulatory, medical affairs, sales) by <strong>retrieving</strong> relevant enterprise documents and <strong>grounding</strong> an LLM answer in them — so responses are cited, not hallucinated. The pattern is <strong>Retrieval-Augmented Generation (RAG)</strong> driven by a <strong>LangGraph agent</strong>.</p>
+<p>The core request path that exists today:</p>
+<pre><code>User question ──HTTP──▶ FastAPI /ask ──▶ LangGraph agent
+      ┌───────────────────────────────────────────────┐
+      │  retrieve → validate (grounding gate) → answer  │
+      └───────────────────────────────────────────────┘
+                 │                               │
+          ChromaDB (vectors)           GPT-4 (temp 0.1)  OR  offline template</code></pre>
+<p>Everything else (hybrid search, multi-agent crews, MCP tools, RBAC, data pipelines, BI) is the designed extension around this spine.</p>
+<hr/>
+<h2>2. System architecture</h2>
+<h3>2.1 Diagram (Mermaid)</h3>
+<pre class="mermaid">flowchart TD
+    U[&quot;Enterprise Users&lt;br/&gt;R&amp;D · QA · Mfg · Regulatory · Medical · Sales&quot;]
+    U --&gt;|HTTPS| API[&quot;FastAPI Backend&lt;br/&gt;/health /ingest /search /ask /drugs&quot;]
+
+    subgraph AUTH[&quot;Authorization [DESIGNED]&quot;]
+      RBAC[&quot;RBAC check&lt;br/&gt;role → allowed collections&quot;]
+    end
+    API --&gt; RBAC
+
+    subgraph AGENT[&quot;LangGraph Agent [IMPLEMENTED]&quot;]
+      R[&quot;retrieve_node&quot;] --&gt; V[&quot;validate_node&lt;br/&gt;grounding gate: distance &lt; 1.5&quot;]
+      V --&gt; A[&quot;answer_node&quot;]
+    end
+    RBAC --&gt; R
+
+    R &lt;--&gt; VS[&quot;ChromaDB Vector Store&lt;br/&gt;HNSW · 4 collections · 384-dim&quot;]
+    A --&gt;|online| LLM[&quot;OpenAI GPT-4&lt;br/&gt;temperature = 0.1&quot;]
+    A --&gt;|offline| TMP[&quot;Templated answer&lt;br/&gt;from top context&quot;]
+
+    subgraph DESIGNED[&quot;Designed extensions [DESIGNED]&quot;]
+      CREW[&quot;CrewAI crews&quot;]
+      MCP[&quot;MCP servers&lt;br/&gt;ERP · QMS · regulatory tools&quot;]
+      FOUNDRY[&quot;Agent Foundry (Azure)&quot;]
+      RAGAS[&quot;RAGAS eval&quot;]
+      SQL[&quot;SQL Server · Oracle · Athena&quot;]
+      SPARK[&quot;PySpark · SSIS pipelines&quot;]
+      BI[&quot;Power BI dashboards&quot;]
+    end
+
+    AGENT -.-&gt; CREW
+    AGENT -.-&gt; MCP
+    AGENT -.-&gt; FOUNDRY
+    A -.-&gt; RAGAS
+    SPARK -.-&gt; VS
+    SQL -.-&gt; API
+    VS -.-&gt; BI</pre>
+<h3>2.2 Diagram (ASCII twin)</h3>
+<pre><code>                    ┌──────────────────────────────────────────┐
+                    │              Enterprise Users              │
+                    └───────────────────┬──────────────────────┘
+                                        │ HTTPS
+                    ┌───────────────────▼──────────────────────┐
+                    │        FastAPI  [IMPLEMENTED]              │
+                    │  /health /ingest /search /ask /drugs       │
+                    └───────────────────┬──────────────────────┘
+                                        │
+                 ┌──────────────────────▼───────────────────┐
+                 │   RBAC authorization gate   [DESIGNED]    │
+                 │   role ──► allowed collections (filter)   │
+                 └──────────────────────┬───────────────────┘
+                                        │
+   ┌────────────────────────────────────▼────────────────────────────────┐
+   │              LangGraph agent   [IMPLEMENTED]                           │
+   │   retrieve ──► validate (distance &lt; 1.5?) ──► answer ──► END           │
+   └──────┬──────────────────────────────┬──────────────────────┬─────────┘
+          │                              │                       │
+   ┌──────▼───────┐              ┌───────▼────────┐      ┌───────▼────────┐
+   │  ChromaDB    │              │  GPT-4 (0.1)   │      │  Offline        │
+   │  HNSW, 384-d │              │  online path   │      │  templated path │
+   │  4 colls     │              └────────────────┘      └────────────────┘
+   └──────────────┘
+
+   Designed around the spine:  CrewAI · MCP tools · Agent Foundry · RAGAS ·
+                               SQL/Oracle/Athena · PySpark/SSIS · Power BI</code></pre>
+<p><strong>Narration.</strong> A request enters FastAPI. In the target design an RBAC gate narrows which collections the user may see. The LangGraph agent then <strong>retrieves</strong> candidate chunks from ChromaDB, <strong>validates</strong> that at least one is close enough (the grounding gate), and <strong>answers</strong> — either by calling GPT-4 (online) or returning a templated extract (offline). The dashed boxes are the designed enterprise extensions.</p>
+<hr/>
+<h2>3. Embeddings</h2>
+<h3>3.1 Definition</h3>
+<p>An <strong>embedding</strong> is a fixed-length vector of floating-point numbers that represents the *meaning* of a piece of text. Texts with similar meaning land close together in the vector space, which is what makes semantic search possible.</p>
+<h3>3.2 Origin</h3>
+<p>The idea traces to <strong>distributional semantics</strong> (&quot;you shall know a word by the company it keeps,&quot; J.R. Firth, 1957). Modern neural embeddings come from <strong>word2vec</strong> (Mikolov et al., Google, 2013), then sentence/document embeddings from <strong>Sentence-BERT</strong> (Reimers &amp; Gurevych, 2019), which fine-tunes BERT with a siamese network so whole sentences can be compared with a cheap cosine similarity.</p>
+<h3>3.3 Structure</h3>
+<p>A transformer encoder reads the tokens, produces per-token hidden states, and <strong>pools</strong> them (mean-pooling for MiniLM) into one vector. The vector is usually <strong>L2-normalized</strong> so that cosine similarity reduces to a dot product.</p>
+<h3>3.4 Formula (cosine similarity)</h3>
+<p>For two embedding vectors <strong>a</strong> and <strong>b</strong>:</p>
+<pre><code>                a · b              Σ aᵢbᵢ
+cos(a, b) = ───────────── = ─────────────────────
+             ‖a‖ · ‖b‖       √(Σaᵢ²) · √(Σbᵢ²)</code></pre>
+<p>If both are normalized (‖a‖=‖b‖=1), then <code>cos(a,b) = a · b</code> — a plain dot product. That is exactly why the code normalizes: it makes MMR&#x27;s dot products meaningful.</p>
+<h3>3.5 Dimensions — available options</h3>
+<table><thead><tr>
+<th>Model</th>
+<th>Dimension</th>
+<th>Where used</th>
+<th>Notes</th>
+</tr></thead><tbody>
+<tr><td><code>all-MiniLM-L6-v2</code> (sentence-transformers)</td><td><strong>384</strong></td><td><strong>Offline / default, actually built the store</strong> <code>[IMPLEMENTED]</code></td><td>~80 MB, runs locally, no API key</td></tr>
+<tr><td><code>text-embedding-3-small</code> (OpenAI)</td><td><strong>1536</strong></td><td>Online embed model in config</td><td><code>OPENAI_EMBED_MODEL</code></td></tr>
+<tr><td><code>text-embedding-3-large</code> (OpenAI)</td><td><strong>3072</strong></td><td>Available upgrade</td><td>Higher accuracy, higher cost</td></tr>
+<tr><td><code>FakeEmbedder</code> (md5 hash)</td><td><strong>256</strong></td><td>Fallback only if model load fails</td><td>Not semantic; deterministic</td></tr>
+</tbody></table>
+<p><strong>Why dimension matters.</strong> More dimensions ≈ more capacity to separate fine-grained meaning, but more storage, slower distance math, and (past a point) diminishing returns. 384-dim MiniLM is the sweet spot for a local demo; 1536/3072 OpenAI dims are for production accuracy. <strong>You cannot mix dimensions in one collection</strong> — the store here is 384-dim throughout, so switching to OpenAI embeddings requires re-ingesting everything.</p>
+<h3>3.6 How this project uses it</h3>
+<p><code>services/embeddings/embedder.py:29</code> loads <code>all-MiniLM-L6-v2</code> with <code>normalize_embeddings=True</code> (<code>:35</code>). <code>get_embedder()</code> (<code>:74</code>) picks local/offline vs OpenAI based on <code>offline_mode</code> / key presence.</p>
+<hr/>
+<h2>4. Vector store &amp; semantic search</h2>
+<h3>4.1 Definition</h3>
+<p>A <strong>vector store</strong> indexes embeddings so you can find the nearest vectors to a query vector fast. This project uses <strong>ChromaDB</strong> with an <strong>HNSW</strong> index.</p>
+<h3>4.2 HNSW — origin &amp; structure</h3>
+<p><strong>HNSW = Hierarchical Navigable Small World</strong> (Malkov &amp; Yashunin, 2016). It is a multi-layer proximity graph:</p>
+<ul>
+<li>Each vector is a node connected to its near neighbors.</li>
+<li>Upper layers are sparse (long-range &quot;highways&quot;); lower layers are dense (local streets).</li>
+<li>Search starts at the top, greedily hops toward the query, then descends — giving <strong>approximate nearest-neighbor (ANN)</strong> search in roughly <code>O(log N)</code> instead of <code>O(N)</code> brute force.</li>
+</ul>
+<pre class="mermaid">flowchart LR
+    subgraph L2[&quot;Layer 2 (sparse)&quot;]
+      a2((A)) --- c2((C))
+    end
+    subgraph L1[&quot;Layer 1&quot;]
+      a1((A)) --- b1((B)) --- c1((C)) --- d1((D))
+    end
+    subgraph L0[&quot;Layer 0 (all nodes, dense)&quot;]
+      a0((A)) --- b0((B)) --- c0((C)) --- d0((D)) --- e0((E))
+    end
+    a2 -.descend.-&gt; a1 -.descend.-&gt; a0</pre>
+<h3>4.3 top_k vs fetch_k</h3>
+<ul>
+<li><strong><code>fetch_k</code> (20)</strong> — how many candidates to pull from the index before re-ranking. A wide net.</li>
+<li><strong><code>top_k</code> (5)</strong> — how many survive re-ranking and go into the prompt. The final set.</li>
+</ul>
+<p>Pulling 20 then trimming to 5 (with MMR) gives the re-ranker room to improve diversity/precision. Set in <code>services/config.py:19-20</code>.</p>
+<h3>4.4 Distance</h3>
+<p>Chroma returns a <strong>distance</strong> (lower = closer). The agent&#x27;s grounding gate treats <code>distance &lt; 1.5</code> as &quot;close enough to trust&quot; (<code>rag_agent.py:43</code>).</p>
+<h3>4.5 How this project uses it</h3>
+<p><code>services/rag/vector_store.py:14</code> opens a <code>PersistentClient</code>; 4 collections (<code>:9</code>): <code>drug_formulations</code>, <code>sops</code>, <code>regulatory_docs</code>, <code>enterprise_knowledge</code>. <code>search()</code> (<code>:43</code>) pulls <code>fetch_k</code> per collection, pools, sorts by distance, then applies MMR.</p>
+<hr/>
+<h2>5. BM25 &amp; hybrid search <code>[DESIGNED]</code></h2>
+<blockquote>Not in code today. This is the planned upgrade for exact-term matching (drug codes, batch IDs, SOP numbers) where pure semantic search can miss literal strings.</blockquote>
+<h3>5.1 Definition</h3>
+<p><strong>BM25 (Best Matching 25)</strong> is a bag-of-words ranking function scoring a document by how often the query terms appear in it, dampened by term frequency saturation and document length.</p>
+<h3>5.2 Origin</h3>
+<p>Developed in the <strong>Okapi</strong> information-retrieval system at <strong>City University London</strong> in the 1980s-90s by <strong>Stephen Robertson</strong> and <strong>Karen Spärck Jones</strong> (building on her 1972 IDF work). &quot;BM25&quot; is the 25th iteration of their best-matching experiments — hence &quot;Okapi BM25.&quot;</p>
+<h3>5.3 Structure &amp; formula</h3>
+<p>For a query <code>Q = {q₁…qₙ}</code> and document <code>D</code>:</p>
+<pre><code>                    n                    f(qᵢ, D) · (k₁ + 1)
+BM25(D, Q) =  Σ  IDF(qᵢ) · ─────────────────────────────────────────────
+                   i=1       f(qᵢ, D) + k₁ · (1 − b + b · |D|/avgdl)
+
+where   IDF(qᵢ) = ln( (N − n(qᵢ) + 0.5) / (n(qᵢ) + 0.5) + 1 )</code></pre>
+<ul>
+<li><code>f(qᵢ,D)</code> — term frequency of <code>qᵢ</code> in <code>D</code></li>
+<li><code>|D|</code> — document length; <code>avgdl</code> — average length across the corpus</li>
+<li><code>k₁</code> (typ. <strong>1.2–2.0</strong>) — term-frequency saturation (how fast extra occurrences stop helping)</li>
+<li><code>b</code> (typ. <strong>0.75</strong>) — length normalization strength (0 = none, 1 = full)</li>
+<li><code>N</code> — total docs; <code>n(qᵢ)</code> — docs containing <code>qᵢ</code></li>
+</ul>
+<h3>5.4 Hybrid = BM25 + vectors, fused by RRF</h3>
+<p><strong>Reciprocal Rank Fusion</strong> combines two ranked lists without needing comparable scores:</p>
+<pre><code>RRF(d) = Σ   1 / (k + rankₗ(d)) ,   k ≈ 60
+         lists l</code></pre>
+<p>A document ranked high in *either* list bubbles up. In LangChain this is <code>EnsembleRetriever([BM25Retriever, vector_retriever], weights=[0.4, 0.6])</code>.</p>
+<h3>5.5 Why pharma needs it</h3>
+<p>Semantic search is great for &quot;kidney dosing for metformin&quot; but can fail on exact tokens like <code>SOP-QA-014</code>, <code>BATCH-2026-0417</code>, or <code>ICH Q7</code>. BM25 nails literal matches; the hybrid gets both.</p>
+<hr/>
+<h2>6. MMR re-ranking <code>[IMPLEMENTED]</code></h2>
+<h3>6.1 Definition</h3>
+<p><strong>Maximal Marginal Relevance</strong> re-orders candidates to balance <strong>relevance to the query</strong> against <strong>diversity</strong> (avoiding near-duplicate chunks).</p>
+<h3>6.2 Origin</h3>
+<p><strong>Carbonell &amp; Goldstein, 1998</strong> (&quot;The Use of MMR, Diversity-Based Reranking…&quot;), originally for summarization and IR.</p>
+<h3>6.3 Formula</h3>
+<p>Iteratively pick the next document <code>dᵢ</code> that maximizes:</p>
+<pre><code>MMR = argmax [ λ · Sim(dᵢ, Q) − (1 − λ) · max Sim(dᵢ, dⱼ) ]
+       dᵢ∈R\S                              dⱼ∈S</code></pre>
+<ul>
+<li><code>λ</code> (<strong>mmr_lambda = 0.5</strong>) — 1.0 = pure relevance, 0.0 = pure diversity</li>
+<li><code>S</code> — already-selected set; <code>R</code> — candidate pool</li>
+<li><code>Sim</code> — here a <strong>dot product</strong> of normalized embeddings (= cosine)</li>
+</ul>
+<h3>6.4 How this project uses it</h3>
+<p><code>services/rag/vector_store.py:84</code> <code>_mmr()</code> implements exactly this: <code>score = λ·relevance − (1−λ)·diversity</code> (<code>:102</code>), where <code>relevance = _dot(query, cand)</code> and <code>diversity = max dot(cand, selected)</code>. Toggle via <code>RAG_USE_MMR</code>, tune via <code>RAG_MMR_LAMBDA</code>.</p>
+<hr/>
+<h2>7. Cross-encoder re-ranking <code>[DESIGNED]</code></h2>
+<h3>7.1 Bi-encoder vs cross-encoder</h3>
+<ul>
+<li><strong>Bi-encoder</strong> (what embeddings do): encode query and doc <strong>separately</strong>, compare vectors. Fast, approximate.</li>
+<li><strong>Cross-encoder</strong>: feed <strong>query + doc together</strong> into one transformer that outputs a single relevance score. Much more accurate, much slower — so it&#x27;s used only to re-rank the top ~20 candidates, not the whole corpus.</li>
+</ul>
+<pre><code>Bi-encoder:   [query] → vec_q  ;  [doc] → vec_d  ;  score = cos(vec_q, vec_d)
+Cross-encoder: [CLS query SEP doc SEP] → transformer → score   (joint attention)</code></pre>
+<h3>7.2 Structure &amp; use</h3>
+<p>Typically a model like <code>cross-encoder/ms-marco-MiniLM-L-6-v2</code>. Pipeline: vector search → top 20 → cross-encoder rescoring → top 5. Trades latency for precision; worth it for regulated answers.</p>
+<hr/>
+<h2>8. RAG pipeline</h2>
+<h3>8.1 What RAG is &amp; why a knowledge base</h3>
+<p><strong>Retrieval-Augmented Generation</strong> injects retrieved documents into the LLM prompt so the model answers from *your* data instead of its parametric memory. A <strong>knowledge base</strong> is used because:</p>
+<ol>
+<li><strong>Grounding</strong> — answers cite real SOPs/dossiers, not hallucinations.</li>
+<li><strong>Freshness</strong> — update docs without retraining the model.</li>
+<li><strong>Access control</strong> — you can restrict what&#x27;s retrievable per user.</li>
+<li><strong>Compliance</strong> — every answer is traceable to a source ID.</li>
+</ol>
+<h3>8.2 Sequence (Mermaid)</h3>
+<pre class="mermaid">sequenceDiagram
+    participant U as User
+    participant API as FastAPI /ask
+    participant G as LangGraph agent
+    participant VS as ChromaDB
+    participant LLM as GPT-4 (0.1)
+    U-&gt;&gt;API: POST /ask {question}
+    API-&gt;&gt;G: ask(question)
+    G-&gt;&gt;VS: embed(question) → ANN search (fetch_k=20)
+    VS--&gt;&gt;G: candidates + distances
+    G-&gt;&gt;G: MMR re-rank → top_k=5
+    G-&gt;&gt;G: validate: any distance &lt; 1.5 ?
+    alt grounded
+        G-&gt;&gt;LLM: context + question (cite IDs, temp 0.1)
+        LLM--&gt;&gt;G: grounded answer
+    else not grounded
+        G--&gt;&gt;API: abstention message
+    end
+    G--&gt;&gt;API: answer + sources
+    API--&gt;&gt;U: JSON {answer, grounded, sources}</pre>
+<h3>8.3 Chunking <code>[DESIGNED]</code> detail</h3>
+<p>Target strategy (FAQ 02): SOPs 300–500 tokens/chunk, literature 800–1000, ~10–15% overlap. The current seed docs are short and ingested whole; chunking activates when real long documents land.</p>
+<hr/>
+<h2>9. Multi-agent workflows</h2>
+<h3>9.1 What exists <code>[IMPLEMENTED]</code> — a LangGraph state machine</h3>
+<p>LangGraph models the agent as a <strong>graph of nodes</strong> sharing a typed state (<code>AgentState</code>). Today it is <strong>linear</strong>:</p>
+<pre class="mermaid">stateDiagram-v2
+    [*] --&gt; retrieve
+    retrieve --&gt; validate
+    validate --&gt; answer
+    answer --&gt; [*]</pre>
+<ul>
+<li><code>retrieve_node</code> → vector search (<code>rag_agent.py:33</code>)</li>
+<li><code>validate_node</code> → grounding gate (<code>:39</code>)</li>
+<li><code>answer_node</code> → GPT-4 or offline template (<code>:47</code>)</li>
+</ul>
+<h3>9.2 The designed multi-agent extension <code>[DESIGNED]</code></h3>
+<p>Real &quot;multi-agent&quot; means several specialized agents collaborating. Two tools:</p>
+<ul>
+<li><strong>CrewAI</strong> — a *crew* of role-playing agents (e.g. *Researcher* drafts, *Reviewer* checks compliance, *Writer* formats) that pass work between them. Good for <strong>separation of duties</strong> (draft vs. review), which maps cleanly to GxP&#x27;s &quot;second-person review.&quot;</li>
+<li><strong>Agent Foundry (Azure AI Foundry)</strong> — a hosted runtime to deploy/scale agents with managed identity.</li>
+</ul>
+<p>The designed graph adds a loop and escalation (dashed = designed):</p>
+<pre class="mermaid">flowchart TD
+    R[retrieve] --&gt; V[validate]
+    V --&gt;|grounded| A[answer / draft]
+    V --&gt;|not grounded| ESC[escalate to human]
+    A -.-&gt;|RAGAS faithfulness low| R
+    A --&gt; REV[reviewer agent]
+    REV -.-&gt;|reject| R
+    REV --&gt;|approve| AUD[audit log]
+    AUD --&gt; OUT[respond]</pre>
+<h3>9.3 When multi-agent is worth it</h3>
+<p>Multiple domains in one query, draft+review separation, heavy tool orchestration, or long pipelines. A single Q&amp;A does <strong>not</strong> need a crew — the linear graph is correct for it.</p>
+<hr/>
+<h2>10. LLM control &amp; temperature</h2>
+<h3>10.1 What temperature is</h3>
+<p>When an LLM predicts the next token it produces a score (logit) per candidate. <strong>Temperature <code>T</code></strong> rescales those logits before the softmax turns them into probabilities:</p>
+<pre><code>                exp(zᵢ / T)
+P(tokenᵢ) = ───────────────────
+             Σⱼ exp(zⱼ / T)</code></pre>
+<ul>
+<li><strong>T → 0</strong>: the top token dominates → near-deterministic, repeatable (what we want for regulated answers).</li>
+<li><strong>T = 1</strong>: raw distribution → balanced.</li>
+<li><strong>T &gt; 1</strong>: flattens the distribution → more random/creative.</li>
+</ul>
+<h3>10.2 How this project uses it</h3>
+<p><code>rag_agent.py:81</code> hardcodes <strong><code>temperature=0.1</code></strong> — deliberately low so the same question yields a stable, conservative, source-faithful answer. For GxP you log the model id + temperature so a result is reproducible (FAQ 10).</p>
+<h3>10.3 Other response controls</h3>
+<ul>
+<li><strong><code>top_p</code></strong> (nucleus sampling) — sample only from the smallest set of tokens whose probability sums to <code>p</code>. Often used *instead of* temperature.</li>
+<li><strong><code>max_tokens</code></strong> — cap answer length.</li>
+<li><strong>System prompt</strong> — the strongest practical lever here: *&quot;Answer ONLY from the provided context. Cite source IDs. If insufficient, say so. Remind the user a professional must review.&quot;* (<code>rag_agent.py:75</code>).</li>
+<li><strong>Grounding gate</strong> — refuses to answer when retrieval is weak (<code>:43</code>).</li>
+<li><strong>Context selection</strong> — top_k/MMR decide *what the model is even allowed to see*.</li>
+</ul>
+<p><strong>&quot;How do we control the LLM&#x27;s responses?&quot;</strong> → temperature 0.1 + top_p + max_tokens + a strict system prompt + the grounding gate + controlling the retrieved context. Those are the knobs.</p>
+<hr/>
+<h2>11. Trust &amp; correctness — how we know the answer is right, and where it&#x27;s enforced</h2>
+<h3>11.1 The controls in code <code>[IMPLEMENTED]</code></h3>
+<ol>
+<li><strong>Grounding gate</strong> (<code>rag_agent.py:43</code>): if no retrieved chunk is within <code>distance &lt; 1.5</code>, the agent <strong>abstains</strong> instead of guessing.</li>
+<li><strong>Cite-sources system prompt</strong> (<code>:75</code>): the model must answer only from context and cite source IDs — making every claim checkable.</li>
+<li><strong>Abstention message</strong> (<code>:49</code>): explicit &quot;I don&#x27;t have grounded information&quot; rather than a fabricated answer.</li>
+<li><strong>Sources returned</strong> (<code>ask()</code> <code>:114</code>): the API hands back the source IDs + distances so the caller can verify.</li>
+</ol>
+<p><strong>This is the &quot;fail-safe&quot; property:</strong> when unsure, it declines. That&#x27;s the single most important safety behavior.</p>
+<h3>11.2 The designed evaluation layer <code>[DESIGNED]</code> — RAGAS</h3>
+<p><strong>RAGAS</strong> scores a RAG system on four metrics (all 0–1):</p>
+<table><thead><tr>
+<th>Metric</th>
+<th>Question it answers</th>
+<th>Intuition</th>
+</tr></thead><tbody>
+<tr><td><strong>Faithfulness</strong></td><td>Is the answer supported by the retrieved context?</td><td>fraction of answer claims entailed by context</td></tr>
+<tr><td><strong>Answer relevance</strong></td><td>Does the answer address the question?</td><td>similarity of generated-question(s) to the original</td></tr>
+<tr><td><strong>Context precision</strong></td><td>Are the top contexts actually relevant?</td><td>relevant items ranked high</td></tr>
+<tr><td><strong>Context recall</strong></td><td>Did we retrieve everything needed?</td><td>fraction of ground-truth covered</td></tr>
+</tbody></table>
+<p>Faithfulness roughly:</p>
+<pre><code>faithfulness = (# answer claims supported by context) / (total answer claims)</code></pre>
+<p>In the target design, RAGAS runs in CI as a <strong>regression gate</strong> — if a prompt/model change drops faithfulness below a threshold, the build fails.</p>
+<h3>11.3 Where correctness is *restricted* (enforced)</h3>
+<ul>
+<li><strong>Before generation:</strong> retrieval quality + grounding gate (<code>validate_node</code>).</li>
+<li><strong>During generation:</strong> low temperature + strict system prompt.</li>
+<li><strong>After generation <code>[DESIGNED]</code>:</strong> RAGAS faithfulness check, a reviewer agent, PII/output scan, and human sign-off for regulated use.</li>
+<li><strong>Always:</strong> the disclaimer that a qualified professional must review (baked into the prompt and the README).</li>
+</ul>
+<hr/>
+<h2>12. MCP vs. APIs</h2>
+<h3>12.1 What MCP is <code>[DESIGNED]</code></h3>
+<p><strong>MCP = Model Context Protocol</strong> — an open standard (introduced by Anthropic, Nov 2024) that lets an LLM/agent <strong>discover and call tools</strong> through a uniform JSON-RPC interface. An <strong>MCP server</strong> exposes a set of tools (and resources/prompts); an <strong>MCP client</strong> (the model&#x27;s runtime) lists them and calls them on the model&#x27;s behalf.</p>
+<pre class="mermaid">flowchart LR
+    LLM[&quot;LLM / Agent (MCP client)&quot;] --&gt;|list tools| S1[&quot;MCP Server: ERP&quot;]
+    LLM --&gt;|call get_batch| S1
+    LLM --&gt;|list tools| S2[&quot;MCP Server: QMS&quot;]
+    LLM --&gt;|call search_regs| S3[&quot;MCP Server: Regulatory&quot;]
+    S1 --&gt; ERP[(SAP / ERP)]
+    S2 --&gt; QMS[(QMS)]
+    S3 --&gt; REG[(Reg DB)]</pre>
+<h3>12.2 Designed MCP servers for this platform</h3>
+<blockquote>None are named in the repo yet; these are the designed targets:</blockquote>
+<p><code>erp-batch</code> (batch/material lookup), <code>qms-deviations</code> (deviation/CAPA records), <code>regulatory-search</code> (ICH/FDA/CDSCO guideline retrieval), <code>lims-results</code> (lab results). Each wraps an enterprise system as callable tools.</p>
+<h3>12.3 API vs. MCP — the difference</h3>
+<table><thead><tr>
+<th></th>
+<th><strong>REST API</strong></th>
+<th><strong>MCP server</strong></th>
+</tr></thead><tbody>
+<tr><td>Caller</td><td>Any HTTP client / app</td><td>An LLM/agent runtime</td></tr>
+<tr><td>Interface</td><td>Endpoints you design per app</td><td><strong>Standardized</strong> tool list the model auto-discovers</td></tr>
+<tr><td>Shape</td><td><code>POST /ask {json}</code></td><td><code>tools/list</code>, <code>tools/call</code> over JSON-RPC</td></tr>
+<tr><td>Purpose</td><td>Serve *your* app</td><td>Let *any* MCP-aware model use your tools</td></tr>
+<tr><td>Example here</td><td>FastAPI <code>/ask</code> <code>[IMPLEMENTED]</code></td><td><code>erp-batch</code> tool <code>[DESIGNED]</code></td></tr>
+</tbody></table>
+<p><strong>In short:</strong> the FastAPI endpoints are *your app&#x27;s* front door for humans/apps; MCP servers are a *model&#x27;s* standardized toolbox. FastAPI is how a user asks; MCP is how the agent reaches into ERP/QMS to fetch facts mid-answer.</p>
+<h3>12.4 How GPT-4 / GitHub Copilot connect to MCP</h3>
+<p>The model&#x27;s runtime acts as the MCP client: it calls <code>tools/list</code> to see available tools, then <code>tools/call</code> when it decides a tool is needed (ReAct-style). <strong>GitHub Copilot</strong> (and GitHub&#x27;s own MCP server) connect the same way — Copilot can call MCP tools to read repos/issues. So &quot;LLM and GitHub responses connecting to MCP&quot; = both the GPT-4 agent and Copilot act as MCP clients talking to MCP servers; the protocol is identical.</p>
+<hr/>
+<h2>13. Authorization in the pipeline <code>[DESIGNED]</code></h2>
+<h3>13.1 Where authorization is restricted</h3>
+<p>Authorization is enforced <strong>before retrieval</strong>, not after generation — you must never let a user&#x27;s answer be synthesized from documents they can&#x27;t see.</p>
+<pre class="mermaid">flowchart TD
+    U[User + role] --&gt; API[FastAPI]
+    API --&gt; AUTHN[&quot;Authenticate (JWT/OAuth2)&quot;]
+    AUTHN --&gt; AUTHZ[&quot;Authorize: role → allowed collections / metadata filter&quot;]
+    AUTHZ --&gt;|permitted scope| RET[&quot;retrieve (filtered)&quot;]
+    AUTHZ --&gt;|denied| REJ[&quot;403 / empty scope&quot;]
+    RET --&gt; ANS[answer]</pre>
+<h3>13.2 The layers</h3>
+<ol>
+<li><strong>Authentication</strong> — who are you (JWT/OAuth2). <code>[DESIGNED]</code></li>
+<li><strong>Authorization / RBAC</strong> — your <code>role</code> (scientist/QA/regulatory/sales/admin) maps to allowed <strong>collections</strong> and <strong>metadata filters</strong> applied to the Chroma query, so retrieval only returns permitted chunks. <code>[DESIGNED]</code></li>
+<li><strong>Secrets</strong> — API keys/DB creds via env vars / vault (Azure Key Vault), never in code. Today: <code>.env</code> + <code>OPENAI_API_KEY</code> placeholder; <code>OFFLINE_MODE</code> avoids needing a key at all.</li>
+<li><strong>Audit log</strong> — who asked what, which sources, when. <code>[DESIGNED]</code></li>
+</ol>
+<p><strong>Where do you restrict authorization?</strong> At the gate between FastAPI and retrieval — the metadata filter on the vector query is the enforcement point.</p>
+<hr/>
+<h2>14. Data storage &amp; security</h2>
+<h3>14.1 Where data lives</h3>
+<ul>
+<li><strong>Vectors</strong> <code>[IMPLEMENTED]</code> — ChromaDB on local disk at <code>./vector-store/chromadb</code> (<code>chroma.sqlite3</code> + HNSW segment files), 4 collections, 21 docs today.</li>
+<li><strong>Structured data</strong> <code>[DESIGNED]</code> — SQL Server / Oracle (ERP, QMS, LIMS, batches) and <strong>AWS Athena</strong> for large ad-hoc queries.</li>
+<li><strong>Documents</strong> <code>[DESIGNED]</code> — object storage with extracted text feeding the embedding pipeline.</li>
+</ul>
+<h3>14.2 How it&#x27;s stored securely</h3>
+<ul>
+<li><strong>Encryption at rest</strong> <code>[DESIGNED]</code> — DB TDE, encrypted Chroma volume.</li>
+<li><strong>Encryption in transit</strong> <code>[DESIGNED]</code> — TLS everywhere.</li>
+<li><strong>Access control</strong> <code>[DESIGNED]</code> — RBAC + metadata filters (§13).</li>
+<li><strong>Secrets</strong> — env/vault, never committed (README §8 enforces &quot;no secrets in code&quot;).</li>
+<li><strong>Audit trail</strong> <code>[DESIGNED]</code> — ALCOA+ aligned log (who/what/when/sources).</li>
+<li><strong>PII handling</strong> <code>[DESIGNED]</code> — output scan before returning.</li>
+</ul>
+<hr/>
+<h2>15. Adding new data to an already-populated pipeline</h2>
+<p><strong>Question:</strong> data already exists — how do I add more without breaking it?</p>
+<h3>15.1 The mechanism — idempotent upsert <code>[IMPLEMENTED]</code></h3>
+<p><code>VectorStore.ingest()</code> (<code>vector_store.py:21</code>) calls <code>col.upsert(ids, documents, embeddings, metadatas)</code>. <code>upsert</code> means:</p>
+<ul>
+<li><strong>New id</strong> → inserted.</li>
+<li><strong>Existing id</strong> → <strong>overwritten</strong> (re-embedded). So re-ingesting the same doc updates it; it does not duplicate.</li>
+</ul>
+<h3>15.2 Step-by-step</h3>
+<pre class="mermaid">flowchart LR
+    NEW[&quot;New/updated doc&lt;br/&gt;{id, collection, text, metadata}&quot;] --&gt; EMB[&quot;Embed with SAME model&lt;br/&gt;(must match 384-dim)&quot;]
+    EMB --&gt; UP[&quot;col.upsert(id, ...)&quot;]
+    UP --&gt; IDX[&quot;HNSW index updates&quot;]
+    IDX --&gt; Q[&quot;Immediately searchable&quot;]</pre>
+<ol>
+<li>Format the record like <code>pharma_seed.all_documents()</code> items: <code>{id, collection, text, metadata}</code>.</li>
+<li>Route to the right collection (<code>drug_formulations</code> / <code>sops</code> / <code>regulatory_docs</code> / <code>enterprise_knowledge</code>).</li>
+<li><strong>Embed with the same model</strong> that built the store (384-dim MiniLM) — mixing dimensions breaks the collection.</li>
+<li><code>upsert</code> — new ids add, existing ids replace.</li>
+<li>Call <code>POST /ingest</code>, or <code>store().ingest(new_docs)</code>, or re-run <code>python -m scripts.run_demo</code>.</li>
+</ol>
+<h3>15.3 Versioning superseded docs <code>[DESIGNED]</code></h3>
+<p>For regulated content (e.g. a new SOP revision), keep the old chunk with a <code>status: superseded</code> + <code>effective_date</code> in metadata rather than deleting, so historical answers remain auditable, and filter retrieval to <code>status: active</code> by default.</p>
+<h3>15.4 Caveat on the embedding model</h3>
+<p>If you switch to OpenAI embeddings (1536-dim) you must <strong>re-ingest the entire corpus</strong> — you can&#x27;t add 1536-dim vectors to a 384-dim collection.</p>
+<hr/>
+<h2>16. Deployment — where it runs &amp; how the model is triggered</h2>
+<h3>16.1 How the model is triggered <code>[IMPLEMENTED]</code></h3>
+<pre><code>POST /ask {question}
+  → main.py ask()           (services/api/main.py:63)
+  → rag_agent.ask()          (services/agents/rag_agent.py:102)
+  → graph.invoke(state)      runs retrieve → validate → answer
+  → answer_node: if online &amp; key → OpenAI GPT-4 (temp 0.1); else templated
+  → returns {answer, grounded, sources}</code></pre>
+<p>The LLM call fires <strong>only</strong> in <code>answer_node</code>, <strong>only</strong> when grounded, and <strong>only</strong> online — otherwise a deterministic offline template answers. That&#x27;s the trigger path end to end.</p>
+<h3>16.2 Where it&#x27;s deployed</h3>
+<ul>
+<li><strong>Today / dev</strong> — runs locally: <code>uvicorn services.api.main:app</code>, Chroma on disk, offline mode, no key needed.</li>
+<li><strong>Documented runtime shape</strong> <code>[DESIGNED]</code> — Docker Compose: <code>api</code> (FastAPI) + <code>chromadb</code> + a SQL database, reverse proxy for TLS.</li>
+<li><strong>Target cloud</strong> <code>[DESIGNED]</code> — the README lists this as an <strong>open decision</strong> (on-prem vs AWS vs hybrid). Agent Foundry (Azure) is the designed hosted agent runtime; AWS Athena is the designed analytics layer.</li>
+</ul>
+<h3>16.3 Config / how to run</h3>
+<pre><code>pip install -r requirements.txt
+cp .env.example .env            # OFFLINE_MODE=true works with no key
+python -m scripts.run_demo      # ingest seed + sample Q&amp;A
+uvicorn services.api.main:app --reload   # then open http://localhost:8000/docs</code></pre>
+<hr/>
+<h2>17. End-to-end deployment checklist (what a real rollout needs)</h2>
+<p>Beyond the code, shipping this for real requires:</p>
+<pre class="mermaid">flowchart TD
+    subgraph BUILD[Build &amp; Config]
+      A1[Pin deps / lockfile]
+      A2[Dockerfile + docker-compose]
+      A3[Env config per environment]
+    end
+    subgraph SEC[Security &amp; Compliance]
+      B1[Secrets in vault, not code]
+      B2[TLS, encryption at rest]
+      B3[RBAC + authn/authz]
+      B4[Audit log ALCOA+]
+    end
+    subgraph DATA[Data]
+      C1[Ingestion pipelines PySpark/SSIS]
+      C2[Chunking + metadata schema]
+      C3[Backfill + re-index strategy]
+    end
+    subgraph QUALITY[Quality gates]
+      D1[RAGAS eval in CI]
+      D2[Regression test set]
+      D3[Grounding/abstention tests]
+    end
+    subgraph OPS[Run &amp; Observe]
+      E1[CI/CD GitHub Actions / GitLab]
+      E2[Monitoring + LangSmith/LangFuse traces]
+      E3[Scaling: uvicorn workers, ANN scaling]
+      E4[Rollback plan + model-version pinning]
+    end
+    subgraph GOV[Governance]
+      F1[Human-in-the-loop sign-off]
+      F2[Disclaimer + professional review]
+      F3[Access reviews]
+    end
+    BUILD --&gt; SEC --&gt; DATA --&gt; QUALITY --&gt; OPS --&gt; GOV</pre>
+<p><strong>Priorities for this project specifically:</strong> (1) secrets + RBAC before any real data; (2) a RAGAS regression gate in CI so prompt/model changes can&#x27;t silently degrade faithfulness; (3) audit logging for GxP; (4) human review on every regulated output; (5) observability (LangSmith) to trace retrieval vs. generation failures.</p>
+<hr/>
+<h2>18. Appendix</h2>
+<h3>18.1 Config defaults (<code>services/config.py</code>)</h3>
+<table><thead><tr>
+<th>Setting</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr><td><code>openai_chat_model</code></td><td><code>gpt-4</code></td><td>synthesis LLM</td></tr>
+<tr><td><code>openai_embed_model</code></td><td><code>text-embedding-3-small</code> (1536)</td><td>online embeddings</td></tr>
+<tr><td>(offline actual)</td><td><code>all-MiniLM-L6-v2</code> (384)</td><td>local embeddings that built the store</td></tr>
+<tr><td><code>chroma_persist_dir</code></td><td><code>./vector-store/chromadb</code></td><td>vector store path</td></tr>
+<tr><td><code>rag_top_k</code></td><td>5</td><td>chunks into the prompt</td></tr>
+<tr><td><code>rag_fetch_k</code></td><td>20</td><td>candidates before re-rank</td></tr>
+<tr><td><code>rag_use_mmr</code></td><td>true</td><td>enable MMR</td></tr>
+<tr><td><code>rag_mmr_lambda</code></td><td>0.5</td><td>relevance↔diversity</td></tr>
+<tr><td>temperature</td><td><strong>0.1</strong> (hardcoded <code>rag_agent.py:81</code>)</td><td>low = deterministic</td></tr>
+<tr><td>grounding threshold</td><td>distance &lt; 1.5 (<code>rag_agent.py:43</code>)</td><td>else abstain</td></tr>
+<tr><td><code>offline_mode</code></td><td>true</td><td>no OpenAI calls</td></tr>
+</tbody></table>
+<h3>18.2 File map</h3>
+<table><thead><tr>
+<th>File</th>
+<th>Role</th>
+</tr></thead><tbody>
+<tr><td><code>services/api/main.py</code></td><td>FastAPI: <code>/health /ingest /search /ask /drugs/{name}/interactions</code></td></tr>
+<tr><td><code>services/agents/rag_agent.py</code></td><td>LangGraph agent + GPT-4 call</td></tr>
+<tr><td><code>services/rag/vector_store.py</code></td><td>ChromaDB + MMR</td></tr>
+<tr><td><code>services/embeddings/embedder.py</code></td><td>Local / Fake / OpenAI embedders</td></tr>
+<tr><td><code>services/config.py</code></td><td>pydantic-settings config</td></tr>
+<tr><td><code>db/seeds/pharma_seed.py</code></td><td>21-doc seed dataset</td></tr>
+<tr><td><code>scripts/run_demo.py</code></td><td>ingest + demo runner</td></tr>
+</tbody></table>
+<h3>18.3 Glossary</h3>
+<ul>
+<li><strong>ANN</strong> — approximate nearest neighbor.</li>
+<li><strong>HNSW</strong> — hierarchical navigable small world (the ANN graph index).</li>
+<li><strong>RAG</strong> — retrieval-augmented generation.</li>
+<li><strong>MMR</strong> — maximal marginal relevance (diversity re-rank).</li>
+<li><strong>BM25</strong> — Okapi best-matching keyword ranking.</li>
+<li><strong>RRF</strong> — reciprocal rank fusion (combines ranked lists).</li>
+<li><strong>RAGAS</strong> — RAG Assessment (faithfulness/relevance/precision/recall).</li>
+<li><strong>MCP</strong> — Model Context Protocol (standard LLM tool interface).</li>
+<li><strong>RBAC</strong> — role-based access control.</li>
+<li><strong>GxP / GMP / ALCOA+</strong> — pharma quality/data-integrity standards.</li>
+</ul>
+<hr/>
+<h3>Answers to your 13 questions — quick index</h3>
+<ol>
+<li><strong>Multi-agent workflows</strong> → §9 · 2. <strong>Secure storage</strong> → §14 · 3. <strong>Where deployed</strong> → §16.2 · 4. <strong>How model is triggered</strong> → §16.1 · 5. <strong>Knowledge base &amp; why</strong> → §8.1 · 6. <strong>Temperature</strong> → §10 · 7. <strong>Control LLM responses</strong> → §10.3 · 8. <strong>Authorization restriction</strong> → §13 · 9. <strong>MCP servers &amp; API vs MCP</strong> → §12 · 10. <strong>LLM/GitHub ↔ MCP</strong> → §12.4 · 11. <strong>Add new data</strong> → §15 · 12. <strong>Trust / where enforced</strong> → §11 · 13. <strong>End-to-end deploy needs</strong> → §17.</li>
+</ol>
+<blockquote><strong>Disclaimer.</strong> Decision-support only. All AI outputs on drug safety, dosage, or regulatory matters must be reviewed by a qualified professional before use.</blockquote>
+</body>
+</html>
